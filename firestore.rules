@@ -1,0 +1,128 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentUserDoc().data.role == 'Admin';
+    }
+
+    function isApprovedDealer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentUserDoc().data.role == 'Dealer'
+        && currentUserDoc().data.dealerStatus == 'approved';
+    }
+
+    function isCustomer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentUserDoc().data.role == 'Customer';
+    }
+
+    // Users collection: users can never self-assign Admin or self-approve Dealer.
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == request.auth.uid
+        && (
+          (request.resource.data.role == 'Customer' && !('dealerStatus' in request.resource.data))
+          || (request.resource.data.role == 'Dealer' && request.resource.data.dealerStatus == 'pending')
+        );
+
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.get('dealerStatus', null) == resource.data.get('dealerStatus', null)
+        && request.resource.data.uid == resource.data.uid
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Products catalog: readable by signed-in users (and public active browsing optional), writable only by Admin.
+    // Note: Stock decrements happen during order creation by authenticated Customer/Approved Dealer inside a transaction.
+    match /products/{productId} {
+      allow read: if resource.data.isActive == true || isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && (isCustomer() || isApprovedDealer())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
+        && request.resource.data.stock is int
+        && request.resource.data.stock >= 0
+        && request.resource.data.stock <= resource.data.stock
+      );
+    }
+
+    // Orders: Customers and approved Dealers can create their own orders; Admin manages all.
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.subtotal is number
+        && request.resource.data.subtotal > 0
+        && request.resource.data.orderStatus == 'placed'
+        && (
+          (isCustomer() && request.resource.data.userRole == 'Customer')
+          || (isApprovedDealer() && request.resource.data.userRole == 'Dealer')
+        );
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Service requests: Customer/Dealer creates and reads own; Admin reads and manages all.
+    match /services/{serviceId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.issue is string
+        && request.resource.data.issue.size() > 0;
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Dealer applications: created by registering dealer as 'pending'; Admin approves/rejects.
+    match /dealerApplications/{applicationId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+
+      allow update, delete: if isAdmin();
+    }
+
+    // In-app notifications: user reads/marks own read; Admin/server creates.
+    match /notifications/{notificationId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+      );
+      allow create: if isAdmin() || (isSignedIn() && request.resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+  }
+}

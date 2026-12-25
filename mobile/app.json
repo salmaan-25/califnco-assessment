@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Califnco Water Solutions",
+    "slug": "califnco-water",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.califnco.app"
+    },
+    "android": {
+      "package": "com.califnco.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0284C7",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Califnco to pinpoint your delivery address on the map."
+        }
+      ],
+      "expo-notifications"
+    ]
+  }
+}

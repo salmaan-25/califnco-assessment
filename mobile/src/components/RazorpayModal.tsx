@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
@@ -68,14 +68,21 @@ function buildCheckoutHtml(props: Omit<RazorpayModalProps, 'visible' | 'onSucces
         contact: ${safeContact}
       },
       theme: { color: "#0284C7" },
+      redirect: false,
+      retry: { enabled: false },
       handler: function (response) {
+        if (window.__clfHandled) return;
+        window.__clfHandled = true;
         window.ReactNativeWebView.postMessage(JSON.stringify({
           type: "SUCCESS",
           payload: response
         }));
       },
       modal: {
+        escape: true,
+        confirm_close: false,
         ondismiss: function () {
+          if (window.__clfHandled) return;
           window.ReactNativeWebView.postMessage(JSON.stringify({
             type: "CANCEL",
             reason: "Payment window closed by user."
@@ -85,6 +92,7 @@ function buildCheckoutHtml(props: Omit<RazorpayModalProps, 'visible' | 'onSucces
     };
     var rzp = new Razorpay(options);
     rzp.on('payment.failed', function (response) {
+      if (window.__clfHandled) return;
       window.ReactNativeWebView.postMessage(JSON.stringify({
         type: "FAILED",
         reason: (response.error && response.error.description) || "Payment failed."
@@ -102,7 +110,16 @@ export function RazorpayModal({
   onCancel,
   ...checkoutProps
 }: RazorpayModalProps) {
+  const handledRef = useRef(false);
+
+  useEffect(() => {
+    if (visible) {
+      handledRef.current = false;
+    }
+  }, [visible, checkoutProps.orderId]);
+
   const handleMessage = (event: WebViewMessageEvent) => {
+    if (handledRef.current) return;
     try {
       const msg = JSON.parse(event.nativeEvent.data) as {
         type: 'SUCCESS' | 'CANCEL' | 'FAILED';
@@ -110,14 +127,21 @@ export function RazorpayModal({
         reason?: string;
       };
       if (msg.type === 'SUCCESS' && msg.payload) {
+        handledRef.current = true;
         onSuccess(msg.payload);
       } else {
+        handledRef.current = true;
         onCancel(msg.reason ?? 'Payment cancelled.');
       }
     } catch {
+      handledRef.current = true;
       onCancel('Unexpected checkout response.');
     }
   };
+
+  const baseUrl =
+    (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').replace(/\/$/, '') ||
+    'https://checkout.razorpay.com';
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => onCancel('Payment cancelled.')}>
@@ -130,11 +154,19 @@ export function RazorpayModal({
         </View>
         {visible &&
           React.createElement(WebView as unknown as React.ComponentType<WebViewProps>, {
-            originWhitelist: ['*'],
-            source: { html: buildCheckoutHtml(checkoutProps) },
+            originWhitelist: ['https://*', 'http://*'],
+            source: { html: buildCheckoutHtml(checkoutProps), baseUrl },
             onMessage: handleMessage,
+            onShouldStartLoadWithRequest: (req: { url: string }) => {
+              // Keep standard http(s) inside WebView; ignore deep-link intent/upi probes
+              // that cause Android WebView "Something went wrong" overlays after success.
+              return req.url.startsWith('https://') || req.url.startsWith('http://') || req.url === 'about:blank';
+            },
+            setSupportMultipleWindows: false,
+            javaScriptCanOpenWindowsAutomatically: false,
             javaScriptEnabled: true,
             domStorageEnabled: true,
+            mixedContentMode: 'always',
             startInLoadingState: true,
             renderLoading: () => (
               <View style={styles.loader}>

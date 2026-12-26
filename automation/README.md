@@ -3,32 +3,45 @@
 Mandatory daily scheduled workflow publishing **1 water-purifier product/day** to Instagram using:
 - **Orchestrator**: n8n in Docker (`Asia/Kolkata` timezone)
 - **Source**: Google Sheet `Califnco Daily Products` (schema in [`sample-products.csv`](./sample-products.csv))
-- **Image AI**: Official Hugging Face **`FLUX.1-schnell` ZeroGPU Space Gradio API** (`https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer` with `HF_TOKEN`)
-  - *Free-tier substitution note:* As of testing, Hugging Face's legacy `hf-inference` endpoint deprecated FLUX/SDXL (`HTTP 410`) and router Inference Providers (`fal-ai`, `wavespeed`, `replicate`) require a verified payment card (`HTTP 402`). The official `FLUX.1-schnell` ZeroGPU Space Gradio API works at zero cost with no card required using the same `HF_TOKEN`.
+- **Image AI**: **Cloudflare Workers AI** (`@cf/black-forest-labs/flux-1-schnell` — free tier, 10,000 neurons/day, no credit card, zero watermarks)
+  - *Free-tier substitution note:* Hugging Face's legacy `hf-inference` endpoint deprecated FLUX/SDXL (`HTTP 410`), HF router providers require a payment card (`HTTP 402`), and public ZeroGPU Spaces enforce strict shared IP cooldowns. Cloudflare Workers AI provides a reliable, fast, zero-cost, card-free REST API for daily scheduled automation.
 - **Public Image Host**: Cloudinary (unsigned upload preset or API upload)
 - **Caption + Hashtags LLM**: Google Gemini API (free tier)
 - **Publisher**: Meta Graph API (Instagram Professional account linked to Facebook Page)
+
+## Required Keys in `automation/.env`
+```env
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_UPLOAD_PRESET=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_API_SECRET=...
+CLOUDFLARE_ACCOUNT_ID=...
+CLOUDFLARE_API_TOKEN=...
+GEMINI_API_KEY=...
+IG_USER_ID=...
+META_ACCESS_TOKEN=...
+```
 
 ## Quick Start
 ```bash
 cd automation
 docker compose up -d
 ```
-Open http://localhost:5678 and complete the initial local owner setup.
+Open http://localhost:5678, complete owner setup, and import [`workflow-export/califnco-daily-instagram.json`](./workflow-export/califnco-daily-instagram.json).
 
-## Workflow Nodes (Build & Export to `workflow-export/`)
-1. **Schedule Trigger** — Daily (e.g., `09:00 Asia/Kolkata`). Activate workflow after manual test.
+## Workflow Nodes
+1. **Schedule Trigger** — Daily (`09:00 Asia/Kolkata`). Activate workflow after manual test.
 2. **Google Sheets (Read Rows)** — Read `Califnco Daily Products`.
-3. **Code / Filter Node** — Select the **first row** where `posting_status === "pending"`. If none, exit cleanly.
+3. **Code Node** — Select the **first row** where `posting_status === "pending"`. If none, stop cleanly.
 4. **Google Sheets (Update Row)** — Set `posting_status = "processing"`.
-5. **HTTP Request (AI Image Generation)** — Call Hugging Face Inference API (or documented zero-cost fallback) with a clean studio commercial product prompt.
-6. **HTTP Request (Cloudinary Upload)** — Upload generated binary image → obtain public `https://` `secure_url`.
-7. **HTTP Request (Gemini API)** — Generate concise caption, CTA, and relevant hashtags (no invented certifications, discounts, or health claims).
-8. **Validation Node** — Confirm `generated_image_url` is HTTPS and caption is non-empty.
-9. **HTTP Request (Meta Graph API — Create Media Container)** — `POST /{ig-user-id}/media` with `image_url` & `caption`.
-10. **Wait / Poll Status** — Wait until container status is `FINISHED`.
-11. **HTTP Request (Meta Graph API — Publish)** — `POST /{ig-user-id}/media_publish` with `creation_id`.
-12. **Google Sheets (Update Row — Success)** — Write `posting_status = "posted"`, `generated_image_url`, `generated_caption`, `instagram_media_id`, `posted_at`, clear `error_message`.
-13. **Error Trigger Branch** — Write `posting_status = "failed"` and exact `error_message` without fabricating success.
+5. **HTTP Request (Cloudflare Workers AI)** — `POST /client/v4/accounts/{account_id}/ai/run/@cf/black-forest-labs/flux-1-schnell` → returns base64 image.
+6. **Code Node** — Convert base64 to `data:image/jpeg;base64,...` ready for Cloudinary upload.
+7. **HTTP Request (Cloudinary Upload)** — Upload → obtain public `https://res.cloudinary.com/...` `secure_url`.
+8. **HTTP Request (Gemini API)** — Generate concise caption, CTA, and 6–10 relevant hashtags (no invented claims, prices, or certifications).
+9. **HTTP Request (Meta Graph API — Create Media Container)** — `POST /{ig-user-id}/media`.
+10. **Wait (15s)** — Allow Meta container processing.
+11. **HTTP Request (Meta Graph API — Publish)** — `POST /{ig-user-id}/media_publish`.
+12. **Google Sheets (Update Row — Success)** — Save `posting_status = "posted"`, `generated_image_url`, `generated_caption`, `instagram_media_id`, `posted_at`, clear `error_message`.
+13. **Error Trigger Branch** — Save `posting_status = "failed"` and exact `error_message` (never false success).
 
 > Keep Docker running at the scheduled trigger time so n8n executes automatically without manual input.

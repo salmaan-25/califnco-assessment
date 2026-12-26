@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const rows = $input.all().map(i => i.json);\nconst next = rows.find(r => String(r.posting_status || '').toLowerCase() === 'pending');\nif (!next) {\n  return [];\n}\nreturn [{ json: { ...next, image_prompt: `Commercial studio Instagram photograph of ${next.product_name} (${next.category}). Features: ${next.key_features}. Clean modern kitchen or bright minimalist studio setting, crisp lighting, photorealistic, no text, no watermark, no logos.` } }];"
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst next = rows.find(r => String(r.posting_status || '').toLowerCase() === 'pending');\nif (!next) {\n  return [];\n}\nreturn [{ json: { ...next, image_prompt: `Commercial studio Instagram photograph of ${next.product_name} (${next.category}). Key features: ${next.key_features}. Bright minimalist modern setting, crisp commercial lighting, photorealistic, no text, no watermark, no logos.` } }];"
       },
       "id": "pick-next",
       "name": "Pick First Pending Product",
@@ -58,59 +58,33 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer",
+        "url": "=https://api.cloudflare.com/client/v4/accounts/{{ $env.CLOUDFLARE_ACCOUNT_ID }}/ai/run/@cf/black-forest-labs/flux-1-schnell",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "Authorization", "value": "Bearer {{ $env.HF_TOKEN }}" },
+            { "name": "Authorization", "value": "Bearer {{ $env.CLOUDFLARE_API_TOKEN }}" },
             { "name": "Content-Type", "value": "application/json" }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ data: [$('Pick First Pending Product').item.json.image_prompt, 42, true, 1024, 1024, 4] }) }}"
+        "jsonBody": "={{ JSON.stringify({ prompt: $('Pick First Pending Product').item.json.image_prompt, steps: 4 }) }}"
       },
-      "id": "hf-call",
-      "name": "FLUX.1-schnell Start Job",
+      "id": "cf-flux",
+      "name": "Cloudflare FLUX.1-schnell Image Gen",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [1080, 300]
     },
     {
       "parameters": {
-        "amount": 15,
-        "unit": "seconds"
+        "jsCode": "const b64 = $json?.result?.image;\nif (!b64) throw new Error('Cloudflare Workers AI did not return result.image');\nreturn [{ json: { data_uri: `data:image/jpeg;base64,${b64}` } }];"
       },
-      "id": "wait-hf",
-      "name": "Wait For Image Gen",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [1280, 300]
-    },
-    {
-      "parameters": {
-        "method": "GET",
-        "url": "=https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer/{{ $('FLUX.1-schnell Start Job').item.json.event_id }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [{ "name": "Authorization", "value": "Bearer {{ $env.HF_TOKEN }}" }]
-        }
-      },
-      "id": "hf-result",
-      "name": "FLUX.1-schnell Fetch SSE Result",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1480, 300]
-    },
-    {
-      "parameters": {
-        "jsCode": "const raw = String($json.data || $json.body || JSON.stringify($json));\nconst m = raw.match(/https:\\/\\/black-forest-labs-flux-1-schnell\\.hf\\.space\\/gradio_api\\/file=[^\"\\s\\\\]+/);\nif (!m) throw new Error('Could not parse generated image URL from Gradio SSE: ' + raw.slice(0, 200));\nreturn [{ json: { generated_source_url: m[0], product: $('Pick First Pending Product').item.json } }];"
-      },
-      "id": "parse-url",
-      "name": "Extract Generated Image URL",
+      "id": "prep-data-uri",
+      "name": "Prepare Data URI",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1680, 300]
+      "position": [1280, 300]
     },
     {
       "parameters": {
@@ -120,7 +94,7 @@
         "contentType": "multipart-form-data",
         "bodyParameters": {
           "parameters": [
-            { "name": "file", "value": "={{ $json.generated_source_url }}" },
+            { "name": "file", "value": "={{ $json.data_uri }}" },
             { "name": "upload_preset", "value": "={{ $env.CLOUDINARY_UPLOAD_PRESET }}" },
             { "name": "folder", "value": "califnco/instagram" }
           ]
@@ -130,7 +104,7 @@
       "name": "Upload Public Image to Cloudinary",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1900, 300]
+      "position": [1500, 300]
     },
     {
       "parameters": {
@@ -144,7 +118,7 @@
       "name": "Gemini Caption & Hashtags",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2120, 300]
+      "position": [1720, 300]
     },
     {
       "parameters": {
@@ -158,7 +132,7 @@
       "name": "Meta Create IG Media Container",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2340, 300]
+      "position": [1940, 300]
     },
     {
       "parameters": { "amount": 15, "unit": "seconds" },
@@ -166,7 +140,7 @@
       "name": "Wait For Meta Processing",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [2540, 300]
+      "position": [2140, 300]
     },
     {
       "parameters": {
@@ -180,7 +154,7 @@
       "name": "Meta Publish Instagram Post",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2740, 300]
+      "position": [2340, 300]
     },
     {
       "parameters": {
@@ -205,18 +179,16 @@
       "name": "Update Sheet Posted",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [2960, 300]
+      "position": [2560, 300]
     }
   ],
   "connections": {
     "Daily 9AM IST Trigger": { "main": [[{ "node": "Read Califnco Daily Products", "type": "main", "index": 0 }]] },
     "Read Califnco Daily Products": { "main": [[{ "node": "Pick First Pending Product", "type": "main", "index": 0 }]] },
     "Pick First Pending Product": { "main": [[{ "node": "Mark Row Processing", "type": "main", "index": 0 }]] },
-    "Mark Row Processing": { "main": [[{ "node": "FLUX.1-schnell Start Job", "type": "main", "index": 0 }]] },
-    "FLUX.1-schnell Start Job": { "main": [[{ "node": "Wait For Image Gen", "type": "main", "index": 0 }]] },
-    "Wait For Image Gen": { "main": [[{ "node": "FLUX.1-schnell Fetch SSE Result", "type": "main", "index": 0 }]] },
-    "FLUX.1-schnell Fetch SSE Result": { "main": [[{ "node": "Extract Generated Image URL", "type": "main", "index": 0 }]] },
-    "Extract Generated Image URL": { "main": [[{ "node": "Upload Public Image to Cloudinary", "type": "main", "index": 0 }]] },
+    "Mark Row Processing": { "main": [[{ "node": "Cloudflare FLUX.1-schnell Image Gen", "type": "main", "index": 0 }]] },
+    "Cloudflare FLUX.1-schnell Image Gen": { "main": [[{ "node": "Prepare Data URI", "type": "main", "index": 0 }]] },
+    "Prepare Data URI": { "main": [[{ "node": "Upload Public Image to Cloudinary", "type": "main", "index": 0 }]] },
     "Upload Public Image to Cloudinary": { "main": [[{ "node": "Gemini Caption & Hashtags", "type": "main", "index": 0 }]] },
     "Gemini Caption & Hashtags": { "main": [[{ "node": "Meta Create IG Media Container", "type": "main", "index": 0 }]] },
     "Meta Create IG Media Container": { "main": [[{ "node": "Wait For Meta Processing", "type": "main", "index": 0 }]] },

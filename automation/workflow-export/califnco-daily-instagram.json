@@ -91,14 +91,8 @@
         "method": "POST",
         "url": "=https://api.cloudinary.com/v1_1/{{ $env.CLOUDINARY_CLOUD_NAME }}/image/upload",
         "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            { "name": "file", "value": "={{ $json.data_uri }}" },
-            { "name": "upload_preset", "value": "={{ $env.CLOUDINARY_UPLOAD_PRESET }}" },
-            { "name": "folder", "value": "califnco/instagram" }
-          ]
-        }
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ file: $json.data_uri, upload_preset: $env.CLOUDINARY_UPLOAD_PRESET, folder: 'califnco/instagram' }) }}"
       },
       "id": "cloudinary-upload",
       "name": "Upload Public Image to Cloudinary",

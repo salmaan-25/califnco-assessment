@@ -1241,20 +1241,20 @@ Update this table as work is completed. A phase is complete only after its tests
 
 | Phase | Status | Evidence / notes |
 |---|---|---|
-| 0. Workspace and service setup | Code ready — awaiting accounts | Monorepo, Git, Expo SDK 58 app, Vite admin app, Vercel API stubs, `firestore.rules`, and `docs/setup.md` ready. Both apps typecheck cleanly (`admin` builds). |
-| 1. Firebase and authentication | Code ready — awaiting Firebase keys | Customer/Dealer/Admin auth, live role routing, pending/rejected dealer screen, and security rules implemented. |
-| 2. 50+ product catalog | Schema + 54 products ready — awaiting image URLs | `scripts/products-data.mjs` (54 products across 5 categories), `verify-images.mjs`, and `seed-products.mjs` ready. |
-| 3. Cart, address, payment, orders | Code ready — awaiting live testing | Cart (with Dealer MOQ 2+ & bulk +5/+10), atomic Firestore transaction order/stock update, Razorpay WebView + Vercel HMAC verify API. |
-| 4. Live Vercel admin and order sync | Code ready — awaiting Vercel deploy | Real-time `onSnapshot` dashboard, orders table + detail drawer, status updates, and `vercel.json`. |
-| 5. Dealer approval and bulk ordering | Code ready — awaiting live testing | Admin atomic Approve/Reject batch updating both `dealerApplications` and `users`. |
-| 6. Service booking and service desk | Code ready — awaiting live testing | Mobile booking + history synced live with Admin Service Desk. |
-| 7. Maps/address | Code ready — awaiting device test | Free OpenStreetMap + Leaflet WebView picker with GPS and Nominatim reverse geocoding. |
-| 8. FCM, email, SMS | Partial — awaiting provider keys | Expo push token registration + local notification + EmailJS helper ready; TextBee SMS endpoint to wire next. |
-| 9. UI polish | Pending | Deferred until mandatory flows pass live testing. |
-| 10. n8n daily Instagram automation | Scaffold ready — awaiting Meta/Sheets/AI keys | `automation/docker-compose.yml`, `sample-products.csv`, and node spec in `automation/README.md`. |
-| 11. WhatsApp Status bonus | Not started | Deferred per agreed scope. |
-| 12. Regression and recording | Not started | |
-| 13. Final submission | Not started | |
+| 0. Workspace and service setup | Done | Monorepo, GitHub (`origin/main`), Firebase, Cloudinary, Razorpay Test Mode, Vercel, EmailJS, Cloudflare Workers AI, Gemini, Meta Graph API v27.0, and Docker n8n all configured and verified. |
+| 1. Firebase and authentication | Done | Customer, Dealer, and Admin accounts tested live with role routing and Firestore Security Rules. |
+| 2. 50+ product catalog | Done | 54 distinct products seeded in Firestore with 54/54 verified unique watermark-free Cloudinary HTTPS images (`0` missing, `0` duplicates, `0` broken). |
+| 3. Cart, address, payment, orders | Done | Customer & Dealer retail/bulk orders placed live with atomic stock decrement, server-verified Razorpay test payments (`HMAC-SHA256`), and clean WebView checkout fix (`ee201c0`). |
+| 4. Live Vercel admin and order sync | Done | Deployed at `https://admin-sigma-bay-72.vercel.app` with real-time `onSnapshot` Overview/Orders/Dealers/Service Desk/Catalog. |
+| 5. Dealer approval and bulk ordering | Done | Admin approves Dealer -> wholesale prices unlock live -> bulk order (`₹23,640`) placed & synced. |
+| 6. Service booking and service desk | Done | Atomic `setDoc` fix (`83beb72`) verified; mobile booking appears in Admin Service Desk & user history. |
+| 7. Maps/address | Done | Free OpenStreetMap + Leaflet WebView picker with GPS and Nominatim reverse geocoding working on Android device. |
+| 8. FCM, email, SMS | Configured — record proof | EmailJS configured & wired, `admin/api/send-sms.ts` deployed, Expo local notifications active (remote FCM requires EAS dev/preview APK on Expo SDK 53+). |
+| 9. UI polish | Deferred (optional bonus) | Clean ocean-blue theme complete across mobile and admin; bonus dark mode/referral deferred per agreed scope. |
+| 10. n8n daily Instagram automation | Done — activate schedule | Verified live in Docker n8n (`califnco-n8n`): `@califncoautomation` now has `posts=1` published automatically via Cloudflare Workers AI (`FLUX.1-schnell`) -> Cloudinary -> Gemini `3.5-flash-lite` -> Meta Graph API `v27.0` -> Google Sheet updated. |
+| 11. WhatsApp Status bonus | Deferred | Not started per agreed mandatory-first scope. |
+| 12. Regression and recording | Next | Activate n8n daily schedule + record 2:40–3:00 live demo + verify links in incognito. |
+| 13. Final submission | Next | Submit via official Round 1 Submission Form. |
 
 ---
 

@@ -62,7 +62,7 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "Authorization", "value": "Bearer {{ $env.CLOUDFLARE_API_TOKEN }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.CLOUDFLARE_API_TOKEN }}" },
             { "name": "Content-Type", "value": "application/json" }
           ]
         },

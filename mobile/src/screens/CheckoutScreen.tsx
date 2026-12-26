@@ -136,6 +136,14 @@ export function CheckoutScreen({ navigation }: CheckoutProps) {
   const handlePlaceOrder = async () => {
     if (!validateAddress() || items.length === 0 || submitting) return;
 
+    if (user?.role === 'Admin') {
+      Alert.alert(
+        'Use Customer or Dealer Account',
+        'Admin accounts are for the Vercel Admin Panel only and cannot place orders. Sign out and log in as a Customer or Approved Dealer to test checkout.',
+      );
+      return;
+    }
+
     if (paymentMethod === 'CashOnDelivery') {
       await finalizeOrder({ paymentStatus: 'pending' });
       return;

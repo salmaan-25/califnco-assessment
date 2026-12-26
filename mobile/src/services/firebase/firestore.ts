@@ -4,10 +4,10 @@ import {
   collection,
   doc,
   onSnapshot,
-  orderBy,
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   type Unsubscribe,
@@ -45,16 +45,20 @@ export function subscribeToActiveProducts(
   );
 }
 
+function sortByCreatedDesc<T extends { createdAt?: { toMillis?: () => number } }>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const aMs = a.createdAt?.toMillis ? a.createdAt.toMillis() : Number.MAX_SAFE_INTEGER;
+    const bMs = b.createdAt?.toMillis ? b.createdAt.toMillis() : Number.MAX_SAFE_INTEGER;
+    return bMs - aMs;
+  });
+}
+
 export function subscribeToUserOrders(
   userId: string,
   onData: (orders: Order[]) => void,
   onError: (err: Error) => void,
 ): Unsubscribe {
-  const q = query(
-    collection(db, 'orders'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc'),
-  );
+  const q = query(collection(db, 'orders'), where('userId', '==', userId));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -62,7 +66,7 @@ export function subscribeToUserOrders(
         ...(d.data() as Omit<Order, 'id'>),
         id: d.id,
       }));
-      onData(items);
+      onData(sortByCreatedDesc(items));
     },
     (err) => onError(err),
   );
@@ -73,11 +77,7 @@ export function subscribeToUserServices(
   onData: (requests: ServiceRequest[]) => void,
   onError: (err: Error) => void,
 ): Unsubscribe {
-  const q = query(
-    collection(db, 'services'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc'),
-  );
+  const q = query(collection(db, 'services'), where('userId', '==', userId));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -85,7 +85,7 @@ export function subscribeToUserServices(
         ...(d.data() as Omit<ServiceRequest, 'id'>),
         id: d.id,
       }));
-      onData(items);
+      onData(sortByCreatedDesc(items));
     },
     (err) => onError(err),
   );
@@ -95,18 +95,20 @@ export function subscribeToUserNotifications(
   userId: string,
   onData: (items: AppNotification[]) => void,
 ): Unsubscribe {
-  const q = query(
-    collection(db, 'notifications'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc'),
+  const q = query(collection(db, 'notifications'), where('userId', '==', userId));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: AppNotification[] = snapshot.docs.map((d) => ({
+        ...(d.data() as Omit<AppNotification, 'id'>),
+        id: d.id,
+      }));
+      onData(sortByCreatedDesc(items));
+    },
+    () => {
+      // Non-critical listener error handled quietly
+    },
   );
-  return onSnapshot(q, (snapshot) => {
-    const items: AppNotification[] = snapshot.docs.map((d) => ({
-      ...(d.data() as Omit<AppNotification, 'id'>),
-      id: d.id,
-    }));
-    onData(items);
-  });
 }
 
 export async function markNotificationRead(notificationId: string): Promise<void> {
@@ -153,6 +155,11 @@ export async function placeOrderTransactional(params: PlaceOrderParams): Promise
   const isApprovedDealer = user.role === 'Dealer' && user.dealerStatus === 'approved';
   const orderRole: 'Customer' | 'Dealer' = isApprovedDealer ? 'Dealer' : 'Customer';
 
+  if (user.role === 'Admin') {
+    throw new Error(
+      'Admin accounts cannot place mobile orders. Please sign in with a Customer or Approved Dealer account.',
+    );
+  }
   if (user.role === 'Dealer' && !isApprovedDealer) {
     throw new Error('Your dealer account is awaiting admin approval.');
   }
@@ -253,7 +260,9 @@ export async function createServiceRequest(params: {
   preferredDate: string;
   address: string;
 }): Promise<string> {
-  const ref = await addDoc(collection(db, 'services'), {
+  const ref = doc(collection(db, 'services'));
+  await setDoc(ref, {
+    id: ref.id,
     userId: params.user.uid,
     customerName: params.user.name,
     phone: params.phone.trim(),
@@ -265,8 +274,6 @@ export async function createServiceRequest(params: {
     status: 'pending',
     createdAt: serverTimestamp(),
   });
-
-  await updateDoc(ref, { id: ref.id });
 
   try {
     await addDoc(collection(db, 'notifications'), {

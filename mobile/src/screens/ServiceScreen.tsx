@@ -25,12 +25,17 @@ export function ServiceScreen() {
   const [address, setAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!user) return;
     const unsub = subscribeToUserServices(
       user.uid,
-      (list) => setRequests(list),
-      () => {},
+      (list) => {
+        setRequests(list);
+        setError(null);
+      },
+      (err) => setError(err.message),
     );
     return () => unsub();
   }, [user]);
@@ -111,6 +116,8 @@ export function ServiceScreen() {
         </View>
 
         <Text style={styles.sectionTitle}>My Service Requests ({requests.length})</Text>
+
+        {error ? <Text style={[styles.empty, { color: Colors.danger }]}>{error}</Text> : null}
 
         {requests.length === 0 ? (
           <Text style={styles.empty}>No service requests submitted yet.</Text>

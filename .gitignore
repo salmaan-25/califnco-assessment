@@ -32,6 +32,9 @@ admin/dist/
 admin/.vercel/
 .vercel/
 
+# Generated local catalog image backups (live apps load from Cloudinary HTTPS URLs)
+assets/products/
+
 # Logs & OS
 npm-debug.*
 yarn-debug.*

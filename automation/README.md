@@ -3,7 +3,8 @@
 Mandatory daily scheduled workflow publishing **1 water-purifier product/day** to Instagram using:
 - **Orchestrator**: n8n in Docker (`Asia/Kolkata` timezone)
 - **Source**: Google Sheet `Califnco Daily Products` (schema in [`sample-products.csv`](./sample-products.csv))
-- **Image AI**: Hugging Face Inference API (free tier; zero-cost fallback documented if rate-limited)
+- **Image AI**: Official Hugging Face **`FLUX.1-schnell` ZeroGPU Space Gradio API** (`https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer` with `HF_TOKEN`)
+  - *Free-tier substitution note:* As of testing, Hugging Face's legacy `hf-inference` endpoint deprecated FLUX/SDXL (`HTTP 410`) and router Inference Providers (`fal-ai`, `wavespeed`, `replicate`) require a verified payment card (`HTTP 402`). The official `FLUX.1-schnell` ZeroGPU Space Gradio API works at zero cost with no card required using the same `HF_TOKEN`.
 - **Public Image Host**: Cloudinary (unsigned upload preset or API upload)
 - **Caption + Hashtags LLM**: Google Gemini API (free tier)
 - **Publisher**: Meta Graph API (Instagram Professional account linked to Facebook Page)

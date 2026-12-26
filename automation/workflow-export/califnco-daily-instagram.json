@@ -1,0 +1,227 @@
+{
+  "name": "Califnco Daily Instagram Publisher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 9 * * *" }]
+        }
+      },
+      "id": "schedule-daily",
+      "name": "Daily 9AM IST Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "REPLACE_WITH_GOOGLE_SHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Sheet1" }
+      },
+      "id": "read-sheet",
+      "name": "Read Califnco Daily Products",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst next = rows.find(r => String(r.posting_status || '').toLowerCase() === 'pending');\nif (!next) {\n  return [];\n}\nreturn [{ json: { ...next, image_prompt: `Commercial studio Instagram photograph of ${next.product_name} (${next.category}). Features: ${next.key_features}. Clean modern kitchen or bright minimalist studio setting, crisp lighting, photorealistic, no text, no watermark, no logos.` } }];"
+      },
+      "id": "pick-next",
+      "name": "Pick First Pending Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "id", "value": "REPLACE_WITH_GOOGLE_SHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Sheet1" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["product_id"],
+          "value": {
+            "product_id": "={{ $json.product_id }}",
+            "posting_status": "processing"
+          }
+        }
+      },
+      "id": "mark-processing",
+      "name": "Mark Row Processing",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.HF_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ data: [$('Pick First Pending Product').item.json.image_prompt, 42, true, 1024, 1024, 4] }) }}"
+      },
+      "id": "hf-call",
+      "name": "FLUX.1-schnell Start Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "id": "wait-hf",
+      "name": "Wait For Image Gen",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1280, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer/{{ $('FLUX.1-schnell Start Job').item.json.event_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "Bearer {{ $env.HF_TOKEN }}" }]
+        }
+      },
+      "id": "hf-result",
+      "name": "FLUX.1-schnell Fetch SSE Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = String($json.data || $json.body || JSON.stringify($json));\nconst m = raw.match(/https:\\/\\/black-forest-labs-flux-1-schnell\\.hf\\.space\\/gradio_api\\/file=[^\"\\s\\\\]+/);\nif (!m) throw new Error('Could not parse generated image URL from Gradio SSE: ' + raw.slice(0, 200));\nreturn [{ json: { generated_source_url: m[0], product: $('Pick First Pending Product').item.json } }];"
+      },
+      "id": "parse-url",
+      "name": "Extract Generated Image URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudinary.com/v1_1/{{ $env.CLOUDINARY_CLOUD_NAME }}/image/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            { "name": "file", "value": "={{ $json.generated_source_url }}" },
+            { "name": "upload_preset", "value": "={{ $env.CLOUDINARY_UPLOAD_PRESET }}" },
+            { "name": "folder", "value": "califnco/instagram" }
+          ]
+        }
+      },
+      "id": "cloudinary-upload",
+      "name": "Upload Public Image to Cloudinary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1900, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: `You are writing an Instagram product post for a water purifier products business.\nProduct: ${$('Pick First Pending Product').item.json.product_name}\nCategory: ${$('Pick First Pending Product').item.json.category}\nFeatures: ${$('Pick First Pending Product').item.json.key_features}\nTarget audience: ${$('Pick First Pending Product').item.json.target_audience}\nWrite a concise promotional caption, a clear call to action, and 6-10 relevant hashtags. Do not invent certifications, discounts, prices, warranties, or unsupported health claims. Return only the caption and hashtags.` }] }] }) }}"
+      },
+      "id": "gemini-caption",
+      "name": "Gemini Caption & Hashtags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2120, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $env.IG_USER_ID }}/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ image_url: $('Upload Public Image to Cloudinary').item.json.secure_url, caption: $json.candidates[0].content.parts[0].text, access_token: $env.META_ACCESS_TOKEN }) }}"
+      },
+      "id": "ig-container",
+      "name": "Meta Create IG Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2340, 300]
+    },
+    {
+      "parameters": { "amount": 15, "unit": "seconds" },
+      "id": "wait-ig",
+      "name": "Wait For Meta Processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2540, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $env.IG_USER_ID }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $('Meta Create IG Media Container').item.json.id, access_token: $env.META_ACCESS_TOKEN }) }}"
+      },
+      "id": "ig-publish",
+      "name": "Meta Publish Instagram Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2740, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "id", "value": "REPLACE_WITH_GOOGLE_SHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Sheet1" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["product_id"],
+          "value": {
+            "product_id": "={{ $('Pick First Pending Product').item.json.product_id }}",
+            "posting_status": "posted",
+            "generated_image_url": "={{ $('Upload Public Image to Cloudinary').item.json.secure_url }}",
+            "generated_caption": "={{ $('Gemini Caption & Hashtags').item.json.candidates[0].content.parts[0].text }}",
+            "instagram_media_id": "={{ $json.id }}",
+            "posted_at": "={{ $now.toISO() }}",
+            "error_message": ""
+          }
+        }
+      },
+      "id": "mark-posted",
+      "name": "Update Sheet Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2960, 300]
+    }
+  ],
+  "connections": {
+    "Daily 9AM IST Trigger": { "main": [[{ "node": "Read Califnco Daily Products", "type": "main", "index": 0 }]] },
+    "Read Califnco Daily Products": { "main": [[{ "node": "Pick First Pending Product", "type": "main", "index": 0 }]] },
+    "Pick First Pending Product": { "main": [[{ "node": "Mark Row Processing", "type": "main", "index": 0 }]] },
+    "Mark Row Processing": { "main": [[{ "node": "FLUX.1-schnell Start Job", "type": "main", "index": 0 }]] },
+    "FLUX.1-schnell Start Job": { "main": [[{ "node": "Wait For Image Gen", "type": "main", "index": 0 }]] },
+    "Wait For Image Gen": { "main": [[{ "node": "FLUX.1-schnell Fetch SSE Result", "type": "main", "index": 0 }]] },
+    "FLUX.1-schnell Fetch SSE Result": { "main": [[{ "node": "Extract Generated Image URL", "type": "main", "index": 0 }]] },
+    "Extract Generated Image URL": { "main": [[{ "node": "Upload Public Image to Cloudinary", "type": "main", "index": 0 }]] },
+    "Upload Public Image to Cloudinary": { "main": [[{ "node": "Gemini Caption & Hashtags", "type": "main", "index": 0 }]] },
+    "Gemini Caption & Hashtags": { "main": [[{ "node": "Meta Create IG Media Container", "type": "main", "index": 0 }]] },
+    "Meta Create IG Media Container": { "main": [[{ "node": "Wait For Meta Processing", "type": "main", "index": 0 }]] },
+    "Wait For Meta Processing": { "main": [[{ "node": "Meta Publish Instagram Post", "type": "main", "index": 0 }]] },
+    "Meta Publish Instagram Post": { "main": [[{ "node": "Update Sheet Posted", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "timezone": "Asia/Kolkata" }
+}
